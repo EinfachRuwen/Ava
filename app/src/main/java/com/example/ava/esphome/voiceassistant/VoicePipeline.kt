@@ -8,6 +8,7 @@ import com.example.esphomeproto.api.VoiceAssistantEvent
 import com.example.esphomeproto.api.VoiceAssistantEventResponse
 import com.example.esphomeproto.api.voiceAssistantAnnounceFinished
 import com.example.esphomeproto.api.voiceAssistantAudio
+import com.example.esphomeproto.api.voiceAssistantAudioSettings
 import com.example.esphomeproto.api.voiceAssistantRequest
 import com.google.protobuf.ByteString
 import com.google.protobuf.MessageLite
@@ -46,6 +47,13 @@ class VoicePipeline(
         sendMessage(voiceAssistantRequest {
             start = true
             this.wakeWordPhrase = wakeWordPhrase
+            // LOKAL: Handy-Mikro mit VOICE_RECOGNITION ist roh und leise; Home Assistant
+            // soll verstärken und entrauschen (wie MIC_AUTO_GAIN=15 / Rauschunterdrückung beim Pi)
+            audioSettings = voiceAssistantAudioSettings {
+                noiseSuppressionLevel = 2
+                autoGain = 15
+                volumeMultiplier = 1.0f
+            }
         })
     }
 
