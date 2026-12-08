@@ -47,6 +47,22 @@ interface VoiceOutput : AutoCloseable {
      * Stops any currently playing response or sound.
      */
     fun stopTTS()
+
+    // LOKAL (Fork ruwen): eigene Klänge, siehe LokalKlang
+    /** Sprechende erkannt: STT-Sound. */
+    fun playSttSound() {}
+
+    /** Claude denkt nach: Denken-Pad. */
+    fun startThinking() {}
+
+    /** Denken-Pad und wartende Übergänge beenden. */
+    fun stopThinking() {}
+
+    /** Wecker klingeln lassen; [onEnd] wenn er nach der Höchstdauer von selbst endet. */
+    fun startAlarm(profile: String, onEnd: () -> Unit) {}
+
+    /** Ton für Timer setzen (Timerton | Weckton). */
+    suspend fun setTimerSound(profile: String) {}
 }
 
 class VoiceOutputImpl(
@@ -58,6 +74,9 @@ class VoiceOutputImpl(
     private val repeatTimerFinishedSound: suspend () -> Boolean,
     private val enableErrorSound: suspend () -> Boolean,
     private val errorSound: suspend () -> String,
+    private val klang: LokalKlang? = null,
+    private val timerProfile: suspend () -> String = { TIMERTON },
+    private val saveTimerProfile: suspend (String) -> Unit = {},
     volume: Float = 1.0f,
     muted: Boolean = false,
     private val duckMultiplier: Float = 0.5f
@@ -85,8 +104,38 @@ class VoiceOutputImpl(
             mediaPlayer.muted = value
         }
 
+    private val klangVolume: Float
+        get() = if (ttsPlayer.muted) 0f else ttsPlayer.volume
+
     override fun playTTS(ttsUrl: String, onCompletion: () -> Unit) {
-        ttsPlayer.play(ttsUrl, onCompletion)
+        val k = klang
+        if (k != null && k.denkenLaeuft) {
+            // Fließender Übergang vom Denken-Pad in die Antwort
+            k.uebergang(klangVolume) { ttsPlayer.play(ttsUrl, onCompletion) }
+        } else {
+            k?.denkenStopp()
+            ttsPlayer.play(ttsUrl, onCompletion)
+        }
+    }
+
+    override fun playSttSound() {
+        klang?.sttSound(klangVolume)
+    }
+
+    override fun startThinking() {
+        klang?.denkenStart(klangVolume)
+    }
+
+    override fun stopThinking() {
+        klang?.denkenStopp()
+    }
+
+    override fun startAlarm(profile: String, onEnd: () -> Unit) {
+        klang?.klingeln(profile, klangVolume, onEnd) ?: onEnd()
+    }
+
+    override suspend fun setTimerSound(profile: String) {
+        if (profile in KLINGEL_PROFILE) saveTimerProfile(profile)
     }
 
     override fun playAnnouncement(
@@ -109,6 +158,12 @@ class VoiceOutputImpl(
     }
 
     override suspend fun playTimerFinishedSound(onCompletion: (repeat: Boolean) -> Unit) {
+        val k = klang
+        if (k != null) {
+            // Lückenlos im Kreis bis "Stopp" oder Höchstdauer; danach nicht wiederholen
+            k.klingeln(timerProfile(), klangVolume) { onCompletion(false) }
+            return
+        }
         val repeat = repeatTimerFinishedSound()
         ttsPlayer.play(timerFinishedSound()) {
             onCompletion(repeat)
@@ -135,10 +190,13 @@ class VoiceOutputImpl(
     }
 
     override fun stopTTS() {
+        klang?.denkenStopp()
+        klang?.klingelnStopp()
         ttsPlayer.stop()
     }
 
     override fun close() {
+        klang?.close()
         (ttsPlayer as? AutoCloseable)?.close()
         (mediaPlayer as? AutoCloseable)?.close()
     }

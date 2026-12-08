@@ -8,6 +8,7 @@ import androidx.media3.common.C.USAGE_ASSISTANT
 import androidx.media3.common.C.USAGE_MEDIA
 import com.example.ava.esphome.EspHomeDevice
 import com.example.ava.esphome.android.logger.TimberLogger
+import com.example.ava.esphome.android.lokal.ExoLokalKlang
 import com.example.ava.esphome.android.mediaplayer.media3MediaPlayer
 import com.example.ava.esphome.android.microphone.audioRecordMicrophoneFlow
 import com.example.ava.esphome.android.wakeword.MicroWakeWord
@@ -130,6 +131,9 @@ class DeviceBuilder @Inject constructor(
             repeatTimerFinishedSound = { repeatTimerFinishedSound.get() },
             enableErrorSound = { enableErrorSound.get() },
             errorSound = { errorSound.get() },
+            klang = ExoLokalKlang(context),
+            timerProfile = { timerProfile.get() },
+            saveTimerProfile = { timerProfile.set(it) },
             volume = playerSettings.volume,
             muted = playerSettings.muted,
         )

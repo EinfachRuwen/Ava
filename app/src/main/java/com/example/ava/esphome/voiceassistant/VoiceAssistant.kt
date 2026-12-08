@@ -12,6 +12,7 @@ import com.example.esphomeproto.api.VoiceAssistantEventResponse
 import com.example.esphomeproto.api.VoiceAssistantSetConfiguration
 import com.example.esphomeproto.api.VoiceAssistantTimerEvent
 import com.example.esphomeproto.api.VoiceAssistantTimerEventResponse
+import com.example.esphomeproto.api.voiceAssistantAnnounceFinished
 import com.example.esphomeproto.api.voiceAssistantConfigurationResponse
 import com.example.esphomeproto.api.voiceAssistantWakeWord
 import com.google.protobuf.MessageLite
@@ -64,8 +65,11 @@ class VoiceAssistant(
         listOfNotNull(ringing) + pending.values.sorted()
     }
 
+    /** LOKAL: Wecker klingelt (über Steuer-Durchsage LVA_WECKER_<Ton> gestartet). */
+    private var alarmRinging = false
+
     private val isRinging: Boolean
-        get() = _ringingTimer.value != null
+        get() = _ringingTimer.value != null || alarmRinging
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun start() {
@@ -135,7 +139,7 @@ class VoiceAssistant(
                     Timber.w("Ignoring wake words: $ignoredWakeWords")
             }
 
-            is VoiceAssistantAnnounceRequest -> handleAnnouncement(
+            is VoiceAssistantAnnounceRequest -> if (!handleControlAnnouncement(message.mediaId)) handleAnnouncement(
                 startConversation = message.startConversation,
                 mediaId = message.mediaId,
                 preannounceId = message.preannounceMediaId
@@ -177,6 +181,36 @@ class VoiceAssistant(
 
             VoiceAssistantTimerEvent.UNRECOGNIZED -> {}
         }
+    }
+
+    /**
+     * LOKAL (Fork ruwen): Steuerung ohne Token über stumme HA-Durchsagen, deren media_id
+     * einen Steuer-Dateinamen enthält (wie beim Pi-Satelliten):
+     *   LVA_WECKER_<Ton>          Wecker klingeln lassen (Ton = Timerton | Weckton)
+     *   LVA_WECKER_AUS, LVA_STOPP jedes Klingeln beenden
+     *   LVA_TIMERTON_<Ton>        Ton für Timer setzen
+     * Gibt true zurück, wenn die Durchsage ein Steuerbefehl war.
+     */
+    private suspend fun handleControlAnnouncement(mediaId: String): Boolean {
+        if (!mediaId.contains("LVA_")) return false
+        val cmd = mediaId.substringAfterLast('/').substringBefore('?').substringBefore('.')
+        Timber.d("Steuer-Durchsage $cmd")
+        // Home Assistant wartet auf das Ende der Durchsage
+        subscription.emit(voiceAssistantAnnounceFinished { })
+        when {
+            cmd == "LVA_WECKER_AUS" || cmd == "LVA_STOPP" -> doStopTimer()
+            cmd.startsWith("LVA_WECKER_") -> {
+                val profile = cmd.removePrefix("LVA_WECKER_").let { if (it in KLINGEL_PROFILE) it else WECKTON }
+                doStopTimer()
+                delay(1000)
+                alarmRinging = true
+                voiceOutput.duck()
+                voiceOutput.startAlarm(profile) { scope.launch { doStopTimer() } }
+            }
+            cmd.startsWith("LVA_TIMERTON_") -> voiceOutput.setTimerSound(cmd.removePrefix("LVA_TIMERTON_"))
+            else -> Timber.w("Unbekannte Steuer-Durchsage $cmd")
+        }
+        return true
     }
 
     private suspend fun handleAnnouncement(
@@ -278,6 +312,7 @@ class VoiceAssistant(
         Timber.d("Stop timer")
         if (isRinging) {
             _ringingTimer.update { null }
+            alarmRinging = false
             voiceOutput.stopTTS()
             voiceOutput.unDuck()
         }
@@ -314,6 +349,7 @@ class VoiceAssistant(
         announcement?.stop()
         announcement = null
         _ringingTimer.update { null }
+        alarmRinging = false
         voiceInput.isStreaming = false
         voiceOutput.stopTTS()
         _state.value = newState

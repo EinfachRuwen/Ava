@@ -12,7 +12,8 @@ import javax.inject.Singleton
 
 private const val SETTINGS_FILE_NAME = "player_settings.json"
 
-const val defaultWakeSound = "asset:///sounds/wake_word_triggered.flac"
+// LOKAL (Fork ruwen): eigene Klänge als Standard
+const val defaultWakeSound = "asset:///sounds/custom/gehoert.ogg"
 const val defaultTimerFinishedSound = "asset:///sounds/timer_finished.flac"
 const val defaultErrorSound = "asset:///sounds/error.flac"
 
@@ -26,6 +27,8 @@ data class PlayerSettings(
     val repeatTimerFinishedSound: Boolean = true,
     val enableErrorSound: Boolean = false,
     val errorSound: String = defaultErrorSound,
+    /** LOKAL: Ton für Timer (Timerton | Weckton). */
+    val timerProfile: String = "Timerton",
 )
 
 private val DEFAULT = PlayerSettings()
@@ -97,4 +100,8 @@ interface PlayerSettingsStore : SettingsStore<PlayerSettings> {
      */
     val errorSound: SettingState<String>
         get() = setting(get = { errorSound }, set = { copy(errorSound = it) })
+
+    /** LOKAL: Ton für Timer (Timerton | Weckton). */
+    val timerProfile: SettingState<String>
+        get() = setting(get = { timerProfile }, set = { copy(timerProfile = it) })
 }

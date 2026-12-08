@@ -57,6 +57,7 @@ class VoicePipeline(
         } else if (isRunning) {
             sendMessage(voiceAssistantRequest { start = false })
         }
+        voiceOutput.stopThinking()
         isRunning = false
         ttsPlayed = false
         continueConversation = false
@@ -84,7 +85,14 @@ class VoicePipeline(
 
             VoiceAssistantEvent.VOICE_ASSISTANT_STT_VAD_END, VoiceAssistantEvent.VOICE_ASSISTANT_STT_END -> {
                 // Received after the user has finished speaking
+                if (voiceEvent.eventType == VoiceAssistantEvent.VOICE_ASSISTANT_STT_VAD_END)
+                    voiceOutput.playSttSound()
                 updateState(Processing)
+            }
+
+            VoiceAssistantEvent.VOICE_ASSISTANT_INTENT_START -> {
+                // LOKAL: Denken-Pad, solange Claude nachdenkt
+                voiceOutput.startThinking()
             }
 
             VoiceAssistantEvent.VOICE_ASSISTANT_INTENT_PROGRESS -> {
