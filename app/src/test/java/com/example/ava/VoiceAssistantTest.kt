@@ -304,6 +304,7 @@ class VoiceAssistantTest {
         assertEquals(false, voiceInput.isStreaming)
 
         sentMessages.clear()
+        voiceOutput.stopped = false
         voiceInput.audioResults.emit(AudioResult.StopDetected())
         advanceUntilIdle()
 
