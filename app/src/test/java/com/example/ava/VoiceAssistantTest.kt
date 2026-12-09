@@ -274,7 +274,7 @@ class VoiceAssistantTest {
     }
 
     @Test
-    fun should_stop_processing_pipeline_on_stop_word() = runTest {
+    fun should_ignore_stop_word_while_processing() = runTest {
         val voiceInput = StubVoiceInput()
         val voiceOutput = object : StubVoiceOutput() {
             var stopped = false
@@ -307,13 +307,10 @@ class VoiceAssistantTest {
         voiceInput.audioResults.emit(AudioResult.StopDetected())
         advanceUntilIdle()
 
-        // Should stop playback and send a pipeline stop request
-        assertEquals(true, voiceOutput.stopped)
-        assertEquals(1, sentMessages.size)
-        assertEquals(false, (sentMessages[0] as VoiceAssistantRequest).start)
-
-        // And revert to idle
-        assertEquals(Connected, voiceAssistant.state.value)
+        // LOKAL: Stop is ignored while processing, the own sounds would otherwise trigger it
+        assertEquals(false, voiceOutput.stopped)
+        assertEquals(0, sentMessages.size)
+        assertEquals(Processing, voiceAssistant.state.value)
         assertEquals(false, voiceInput.isStreaming)
 
         messageJob.cancel()
@@ -503,6 +500,12 @@ class VoiceAssistantTest {
 
         assertEquals(Processing, voiceAssistant.state.value)
         assertEquals(true, isDucked)
+
+        // LOKAL: Stop only acts while responding, so start the response
+        voiceAssistant.handleMessage(voiceAssistantEventResponse {
+            eventType = VoiceAssistantEvent.VOICE_ASSISTANT_TTS_START
+        })
+        assertEquals(Responding, voiceAssistant.state.value)
 
         // Stop the pipeline
         voiceInput.audioResults.emit(AudioResult.StopDetected())
