@@ -303,6 +303,13 @@ class VoiceAssistant(
         // used incidentally as part of the voice command.
         val state = _state.value
         if (state is Connected || state is Listening) return
+        // LOKAL: Während Claude nachdenkt nicht auf "Stopp" hören. Die eigenen Klänge (STT-Sound,
+        // Denken-Pad) aus dem Handy-Lautsprecher lösen das Stoppwort sonst versehentlich aus
+        // (im halligen Bad beobachtet), und die Antwort geht verloren.
+        if (state is Processing) {
+            Timber.d("Stop ignored while processing")
+            return
+        }
         Timber.d("Stop assistant")
         resetState()
         voiceOutput.unDuck()
